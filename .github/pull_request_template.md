@@ -12,7 +12,7 @@
 
 - [ ] `uv run --all-extras pytest`
 - [ ] `pre-commit run --all-files` (lint, format, mypy)
-- [ ] `cd client && npm test && npm run e2e`
+- [ ] `cd client && npm test && npm run test:integration`
 - [ ] Manual check (describe below, if any)
 
 ## Impact

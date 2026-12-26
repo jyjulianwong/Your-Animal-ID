@@ -76,4 +76,4 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests (real backend, stand-in models)
         working-directory: client
-        run: npm run e2e
+        run: npm run test:integration

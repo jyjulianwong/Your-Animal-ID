@@ -58,7 +58,7 @@ uv run --all-extras python -m tests.e2e.test_server         # API on :8000
 cd client && npm run dev
 ```
 
-The browser tests (`npm run e2e`) start their own stand-in API on :8001 and client on :5174, so
+The browser tests (`npm run test:integration`) start their own stand-in API on :8001 and client on :5174, so
 they never touch a dev server that holds your real keys.
 
 Models are set as `<provider>/<model id>`: `YAID_LANGUAGE_MODEL=openrouter/...` and
@@ -67,7 +67,7 @@ Models are set as `<provider>/<model id>`: `YAID_LANGUAGE_MODEL=openrouter/...` 
 ```bash
 pre-commit install
 uv run --all-extras pytest                              # backend
-cd client && npm test && npm run e2e                    # unit and browser tests
+cd client && npm test && npm run test:integration                    # unit and browser tests
 ```
 
 ## Deploy
