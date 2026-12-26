@@ -26,14 +26,24 @@ class OpenRouterClient:
         self._model = model
         self._timeout = timeout
 
-    async def complete_json(self, system: str, user: str) -> dict[str, Any]:
+    async def complete_json(
+        self, system: str, user: str, photo: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
+        """`photo` is (mime type, base64 data); the model must accept image input."""
         if not self._api_key:
             raise ModelUnavailableError("no OpenRouter key configured")
+        content: str | list[dict[str, Any]] = user
+        if photo is not None:
+            mime, data = photo
+            content = [
+                {"type": "text", "text": user},
+                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}},
+            ]
         body = {
             "model": self._model,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": user},
+                {"role": "user", "content": content},
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0.9,
@@ -47,8 +57,8 @@ class OpenRouterClient:
                     URL, json=body, headers={"Authorization": f"Bearer {self._api_key}"}
                 )
             response.raise_for_status()
-            content = response.json()["choices"][0]["message"]["content"]
-            parsed = json.loads(_strip_fence(content))
+            reply = response.json()["choices"][0]["message"]["content"]
+            parsed = json.loads(_strip_fence(reply))
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
             # Only the kind of failure is logged: never the prompt, which holds a nickname.
             logger.warning("language model failed", extra={"data": {"error": type(error).__name__}})

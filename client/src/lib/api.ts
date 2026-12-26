@@ -246,12 +246,21 @@ export const getQuestions = async (signal?: AbortSignal): Promise<Question[]> =>
     })
   ).questions;
 
-export const analyze = (nickname: string, answers: Answers, signal?: AbortSignal): Promise<Result> =>
+export const analyze = (
+  nickname: string,
+  answers: Answers,
+  photo: Photo,
+  signal?: AbortSignal,
+): Promise<Result> =>
   call(
     "/v1/analyze",
     isResult,
     { signal, timeoutMs: 32_000, busyMessage: BUSY },
-    post({ nickname, answers: Object.entries(answers).map(([id, choice]) => ({ id, choice })) }),
+    post({
+      nickname,
+      answers: Object.entries(answers).map(([id, choice]) => ({ id, choice })),
+      photo: { mime_type: photo.mime_type, data: photo.data },
+    }),
   );
 
 export const makePortrait = (

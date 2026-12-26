@@ -24,9 +24,13 @@ class FakeLanguageModel:
     def __init__(self, reply: dict[str, Any] | Exception) -> None:
         self.reply = reply
         self.calls: list[tuple[str, str]] = []
+        self.photos: list[tuple[str, str] | None] = []
 
-    async def complete_json(self, system: str, user: str) -> dict[str, Any]:
+    async def complete_json(
+        self, system: str, user: str, photo: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
         self.calls.append((system, user))
+        self.photos.append(photo)
         if isinstance(self.reply, Exception):
             raise self.reply
         return self.reply

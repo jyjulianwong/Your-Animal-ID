@@ -124,7 +124,10 @@ S3 only holds deployment zips.
   breed) is validated against its own 32-entry roster; a bad or missing pick falls back to the
   profile's entry for that kind, without costing the other two. A roster also means every animal has a
   tested, familiar look in the image model.
-- **The photo never reaches the language model.** Only the image model sees it, with `store=false`.
+- **The photo goes to both models.** The language model sees the selfie (via OpenRouter, so
+  `YAID_LANGUAGE_MODEL` must accept images) as a nudge between otherwise equal fits, with the
+  quiz answers still carrying most of the weight; its prompt allows only flattering or neutral
+  observations. The image model sees it too, with `store=false`.
 - **Answers are remembered on the device, and only the answers.** `lib/saved.ts` keeps the
   nickname and the 16 answers in `localStorage` once the quiz is complete, so a returning visitor
   can skip it. They are read back only if they still match the current questions (a fingerprint of

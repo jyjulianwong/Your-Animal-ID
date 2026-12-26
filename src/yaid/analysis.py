@@ -19,7 +19,11 @@ logger = logging.getLogger(__name__)
 
 
 class LanguageModel(Protocol):
-    async def complete_json(self, system: str, user: str) -> dict[str, Any]: ...
+    async def complete_json(
+        self, system: str, user: str, photo: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
+        """`photo` is (mime type, base64 data) of the person's selfie, if one is given."""
+        ...
 
 
 class Pick(BaseModel):
@@ -58,12 +62,20 @@ class Result(BaseModel):
 SYSTEM = """You write the results for "Your Animal ID", a funny and cute personality quiz that \
 matches a person to the creatures they would be.
 
-You are given a nickname, a four-letter personality profile with how strongly they lean each \
+You are given a nickname, a selfie of the person (when one is attached), a four-letter personality profile with how strongly they lean each \
 way, the answers they gave to everyday questions, and three rosters: ANIMALS, DOG BREEDS and \
 CAT BREEDS. Choose the ONE best fit from EACH roster for their personality as a whole (use \
 the vibe lines; do not just map the letters, and feel free to pick a surprising but fitting \
 one). The three picks should each fit the person, but need not feel like the same creature. \
 Then write a result for each.
+
+When a selfie is attached, let how they look inform the picks alongside the answers: their \
+expression, energy, style and overall look can nudge you between otherwise equal fits, and the \
+answers still carry most of the weight. Be kind: only ever notice flattering or neutral things \
+(a warm smile, bright eyes, a playful look, soft or sharp style). Never comment on weight, age, \
+skin, disability, race or any other sensitive trait, never mention that you looked at a photo \
+in a way that sounds like judging their appearance, and never name a creature because of a \
+physical resemblance that could read as an insult.
 
 Tone: warm, affectionate and witty, like a friend teasing you kindly. Cute, never mean. \
 Address the person as "you". Never mention the four-letter code, "MBTI", "introvert", \
@@ -80,7 +92,7 @@ Labrador". Max 40 characters.
 - "quirk": one endearing, gently funny quirk, one short sentence.
 - "scene": 1 to 2 sentences describing a photographic portrait of the person posing next to \
 that creature, with a setting, mood, pose and props that echo their personality and the \
-creature's nature. Do not describe the person's face, hair or body (a photo of them is given \
+creature's nature. Do not describe the person's face, hair or body (the photo of them is given \
 to the image model). Mention only that one creature. It must look friendly and calm. No text \
 or writing in the scene."""
 
@@ -118,13 +130,17 @@ def build_prompt(nickname: str, profile: Profile, answers: dict[str, int]) -> st
 
 
 async def categorise(
-    model: LanguageModel, nickname: str, profile: Profile, answers: dict[str, int]
+    model: LanguageModel,
+    nickname: str,
+    profile: Profile,
+    answers: dict[str, int],
+    photo: tuple[str, str] | None = None,
 ) -> Result:
     """Asks the model once; each of the three picks that is missing or invalid, or all of them
     if the model fails, is replaced by a plain answer for the person's type, so the portraits
     are never held up by the writing."""
     try:
-        raw = await model.complete_json(SYSTEM, build_prompt(nickname, profile, answers))
+        raw = await model.complete_json(SYSTEM, build_prompt(nickname, profile, answers), photo)
     except ModelUnavailableError:
         logger.warning("falling back to the type's picks", extra={"data": {"reason": "model"}})
         raw = {}

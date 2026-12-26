@@ -24,18 +24,19 @@ class AnswerIn(BaseModel):
     choice: int = Field(ge=0, le=9)  # a choice's index, or 0 to 4 on a spectrum
 
 
+class PhotoIn(BaseModel):
+    mime_type: str = Field(max_length=20)
+    data: str = Field(max_length=8_000_000)  # base64; the exact limit is in settings
+
+
 class AnalyzeIn(BaseModel):
     nickname: str = Field(min_length=1, max_length=24)
     answers: list[AnswerIn] = Field(max_length=40)
+    photo: PhotoIn | None = None  # the selfie: the language model looks at it too
 
 
 class AnalyzeOut(Result):
     pass
-
-
-class PhotoIn(BaseModel):
-    mime_type: str = Field(max_length=20)
-    data: str = Field(max_length=8_000_000)  # base64; the exact limit is in settings
 
 
 class PortraitIn(BaseModel):

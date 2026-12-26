@@ -71,7 +71,9 @@ def questions() -> QuestionsOut:
 
 
 @router.post("/analyze", response_model=AnalyzeOut)
-async def analyze(body: AnalyzeIn, model: LanguageModelDep) -> analysis.Result:
+async def analyze(
+    body: AnalyzeIn, model: LanguageModelDep, settings: SettingsDep
+) -> analysis.Result:
     answers = {a.id: a.choice for a in body.answers}
     if len(answers) != len(body.answers):
         raise HTTPException(422, detail={"code": "bad_answers", "message": "Duplicate answers."})
@@ -82,7 +84,16 @@ async def analyze(body: AnalyzeIn, model: LanguageModelDep) -> analysis.Result:
     nickname = analysis.clean(body.nickname)
     if not nickname:
         raise HTTPException(422, detail={"code": "bad_nickname", "message": "Add a nickname."})
-    return await analysis.categorise(model, nickname, profile, answers)
+    photo = None
+    if body.photo is not None:
+        try:
+            portrait.check_photo(body.photo.mime_type, body.photo.data, settings.max_photo_bytes)
+        except portrait.PhotoError as error:
+            raise HTTPException(
+                422, detail={"code": "bad_photo", "message": f"{error}."}
+            ) from error
+        photo = (body.photo.mime_type, body.photo.data)
+    return await analysis.categorise(model, nickname, profile, answers, photo)
 
 
 @router.post("/portrait", response_model=PortraitOut)

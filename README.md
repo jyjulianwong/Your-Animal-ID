@@ -30,7 +30,7 @@ with your name signed in cursive. It's meant to be funny and cute.
    how strongly each way the person leans. That code is never shown.
 3. **Three matches** (`analysis.py`): in one call the language model chooses an animal, a dog
    breed and a cat breed, each from a 32-entry roster (`animals.py`, `dogs.py`, `cats.py`), from
-   the profile and the answers, and writes each result and portrait scene. Each pick is checked on
+   the profile, the answers and the selfie, and writes each result and portrait scene. Each pick is checked on
    its own; one that is invalid falls back to the profile's own entry, so the portraits are never
    held up.
 4. **Portraits** (`portrait.py`): for each match the image model gets the shrunken selfie and a
@@ -99,4 +99,4 @@ forgotten on reload. The one thing kept is the nickname and the quiz answers, in
 `localStorage` only (never sent anywhere to be stored), so a returning visitor can reuse them; they
 can be forgotten from the welcome screen, and clearing site data removes them. The selfie is shrunk in the browser (its metadata, such as location, is
 dropped) and sent through the API to Google's Gemini, once for each of the three portraits, with storage turned off. The language
-model sees the nickname and the answers, never the photo. Logs hold counts and error kinds only.
+model sees the nickname, the answers and the same shrunken photo, to let the person's look nudge the match. Logs hold counts and error kinds only.

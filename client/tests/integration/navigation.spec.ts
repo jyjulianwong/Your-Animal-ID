@@ -87,12 +87,12 @@ test.describe("navigating back and forth", () => {
     await expectAllPortraits(page);
     expect(calls).toEqual({ analyze: 1, portrait: 3 });
 
-    // A new photo means three new portraits, but the matches are not asked for again.
+    // A new photo means a new analysis (the look informs the match) and three new portraits.
     await page.getByRole("button", { name: "Change photo" }).click();
     await addPhoto(page);
     await page.getByRole("button", { name: "Reveal my animal" }).click();
     await expectAllPortraits(page);
-    expect(calls).toEqual({ analyze: 1, portrait: 6 });
+    expect(calls).toEqual({ analyze: 2, portrait: 6 });
   });
 
   test("changing an answer asks for a new animal", async ({ page }) => {

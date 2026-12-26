@@ -78,3 +78,12 @@ async def test_gemini_refusals_and_faults_are_told_apart() -> None:
         await GeminiImageClient("k", "m", 5, transport(503, {})).generate("p", "image/png", "QQ==")
     with pytest.raises(ModelUnavailableError):
         await GeminiImageClient("", "m", 5).generate("p", "image/png", "QQ==")
+
+
+async def test_openrouter_sends_the_photo_as_an_image_part() -> None:
+    seen: list[httpx.Request] = []
+    client = OpenRouterClient("k", "m", 5, transport(200, chat('{"a": 1}'), seen))
+    await client.complete_json("s", "u", ("image/jpeg", "QUJD"))
+    content = json.loads(seen[0].content)["messages"][1]["content"]
+    assert content[0] == {"type": "text", "text": "u"}
+    assert content[1]["image_url"]["url"] == "data:image/jpeg;base64,QUJD"

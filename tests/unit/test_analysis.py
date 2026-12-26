@@ -12,7 +12,9 @@ class _Model:
     def __init__(self, reply: dict[str, Any] | Exception) -> None:
         self.reply = reply
 
-    async def complete_json(self, system: str, user: str) -> dict[str, Any]:
+    async def complete_json(
+        self, system: str, user: str, photo: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
         if isinstance(self.reply, Exception):
             raise self.reply
         return self.reply

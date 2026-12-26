@@ -155,7 +155,8 @@ export function App() {
 
   const changePhoto = (next: Photo | null) => {
     setPhoto(next);
-    clearCards(); // the portraits are of the old photo; the matches stay
+    setResult(null); // the animal depends on the photo too
+    clearCards();
   };
 
   const restart = () => {
@@ -190,12 +191,13 @@ export function App() {
 
   const reveal = async () => {
     setError(null);
-    if (result) return go({ step: "result", q: 0 }); // same answers: same animal, no new call
+    if (!photo) return;
+    if (result) return go({ step: "result", q: 0 }); // same answers and photo: no new call
     const controller = new AbortController();
     analysis.current = controller;
     setAnalysing(true);
     try {
-      const outcome = await analyze(nickname, answers, controller.signal);
+      const outcome = await analyze(nickname, answers, photo, controller.signal);
       if (controller.signal.aborted) return;
       setResult(outcome);
       clearCards();

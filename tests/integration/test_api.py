@@ -118,3 +118,23 @@ def test_portrait_maps_model_failures(client: TestClient, image: FakeImageModel)
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "portrait_refused"
     image.reply = ModelUnavailableError("down")
     assert client.post("/v1/portrait", json=body).status_code == 502
+
+
+def test_analyze_passes_the_photo_to_the_language_model(
+    client: TestClient, language: FakeLanguageModel
+) -> None:
+    photo = {"mime_type": "image/jpeg", "data": TINY_JPEG}
+    response = client.post(
+        "/v1/analyze", json={"nickname": "Sam", "answers": all_answers(), "photo": photo}
+    )
+    assert response.status_code == 200
+    assert language.photos == [("image/jpeg", TINY_JPEG)]
+
+
+def test_analyze_rejects_a_bad_photo(client: TestClient) -> None:
+    photo = {"mime_type": "image/gif", "data": TINY_JPEG}
+    response = client.post(
+        "/v1/analyze", json={"nickname": "Sam", "answers": all_answers(), "photo": photo}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "bad_photo"

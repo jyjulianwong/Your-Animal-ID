@@ -42,7 +42,9 @@ def gradient_png(width: int = 600, height: int = 800) -> str:
 
 
 class StandInLanguage:
-    async def complete_json(self, system: str, user: str) -> dict[str, Any]:
+    async def complete_json(
+        self, system: str, user: str, photo: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
         code = user.split("Profile ", 1)[1][:4]
         reply: dict[str, Any] = {}
         for kind in KINDS:
