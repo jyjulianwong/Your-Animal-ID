@@ -8,6 +8,7 @@ generated gradient instead of calling Gemini, so nothing needs a key or a networ
 """
 
 import base64
+import os
 import struct
 import zlib
 from typing import Any
@@ -63,4 +64,9 @@ app.dependency_overrides[get_language_model] = StandInLanguage
 app.dependency_overrides[get_image_model] = StandInImage
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=int(os.environ.get("YAID_E2E_PORT", "8000")),
+        log_level="warning",
+    )

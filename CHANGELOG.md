@@ -2,6 +2,15 @@
 
 Dated entries, newest first. No release versioning.
 
+## 2026-12-26 (mobile and error handling pass)
+
+- Navigation: every step is a browser history entry, so a phone's Back button and swipe-back step through the flow (and Forward returns) instead of leaving the site. The quiz has a Next arrow as well as Back; the photo and the finished card survive going back and forth, and the same answers are never analysed twice.
+- The result gains "Change photo" (back to the photo step, keeping the answers and the animal) beside "Start over". On a phone the Download and navigation buttons sit directly under the portrait, and the photo step fits one screen.
+- Errors: every API failure is mapped to a title and a sentence by cause (offline, timeout, throttled, busy, photo too big, photo refused, unreadable response) rather than one generic message; API Gateway's JSON 429, a non-JSON 200 and validation-error lists no longer leak raw text. Failed analysis opens a pop-up with Try again; a failed portrait is explained in place and the written result stays. Requests time out (15, 30 and 45 s) and can be cancelled; leaving a screen cancels its request.
+- A photo that can't be used (not an image, corrupt, empty, HEIC this browser can't open, over 30 MB) is explained before anything is sent, and never replaces a good photo already chosen.
+- Fixed at 320 px wide: the spectrum circles and photo buttons no longer squash into ovals.
+- Browser tests moved to their own ports (:8001, :5174) after a test run was found reusing a dev server with real keys. 50 browser tests now cover navigation and every failure above.
+
 ## 2026-12-26
 
 - First build (Alpha): a nickname, 16 everyday questions (8 multiple choice, 8 five-step spectrums, four per personality axis, none of them direct), a selfie, then the result and an AI portrait of the person with their animal.

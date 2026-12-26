@@ -9,8 +9,14 @@ const FLOATERS = [
   "-right-1 bottom-10 h-11 w-11 rotate-[-12deg] text-primary",
 ];
 
-export function Welcome({ onStart }: { onStart: (nickname: string) => void }) {
-  const [nickname, setNickname] = useState("");
+export function Welcome({
+  initialName,
+  onStart,
+}: {
+  initialName: string;
+  onStart: (nickname: string) => void;
+}) {
+  const [nickname, setNickname] = useState(initialName);
   const name = nickname.trim();
 
   return (

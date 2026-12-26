@@ -58,6 +58,9 @@ uv run --all-extras python -m tests.e2e.test_server         # API on :8000
 cd client && npm run dev
 ```
 
+The browser tests (`npm run e2e`) start their own stand-in API on :8001 and client on :5174, so
+they never touch a dev server that holds your real keys.
+
 Models are set as `<provider>/<model id>`: `YAID_LANGUAGE_MODEL=openrouter/...` and
 `YAID_TEXT_TO_IMAGE_MODEL=gemini/...`. See [.env.example](.env.example).
 

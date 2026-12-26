@@ -1,50 +1,64 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Answers, Question } from "../lib/types";
-import { Back } from "./Icons";
+import { Back, Forward } from "./Icons";
 
 interface Props {
   questions: Question[];
   answers: Answers;
+  /** Which question is showing. Owned by the app so the browser's own Back button works. */
+  index: number;
   onAnswer: (id: string, choice: number) => void;
+  /** Go to question `i` (a new history entry). */
+  onGo: (i: number) => void;
   onFinish: () => void;
+  /** One step back, which from the first question leaves the quiz. */
   onBack: () => void;
 }
 
 const ADVANCE_MS = 260;
 
-export function Quiz({ questions, answers, onAnswer, onFinish, onBack }: Props) {
-  // Start at the first unanswered question, so coming back from a later step lands sensibly.
-  const [index, setIndex] = useState(() =>
-    Math.max(0, Math.min(questions.length - 1, questions.findIndex((q) => !(q.id in answers)))),
-  );
+export function Quiz({ questions, answers, index, onAnswer, onGo, onFinish, onBack }: Props) {
   const timer = useRef<number>();
   const heading = useRef<HTMLHeadingElement>(null);
   const question = questions[index];
   const chosen = answers[question.id];
+  const last = index === questions.length - 1;
+  const answered = chosen !== undefined;
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    return () => window.clearTimeout(timer.current);
+  }, []);
   // Move focus to the new question so keyboard and screen-reader users follow along.
-  useEffect(() => heading.current?.focus(), [index]);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, [index]);
+
+  const next = () => {
+    window.clearTimeout(timer.current);
+    if (last) onFinish();
+    else onGo(index + 1);
+  };
 
   const choose = (choice: number) => {
     onAnswer(question.id, choice);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      if (index === questions.length - 1) onFinish();
-      else setIndex(index + 1);
-    }, ADVANCE_MS);
+    timer.current = window.setTimeout(next, ADVANCE_MS);
   };
 
   const back = () => {
     window.clearTimeout(timer.current);
-    if (index === 0) onBack();
-    else setIndex(index - 1);
+    onBack();
   };
 
   return (
     <section className="mx-auto w-full max-w-xl flex-1 px-4 py-6" aria-labelledby="question">
-      <div className="mb-5 flex items-center gap-3">
-        <button type="button" onClick={back} className="clay-btn btn-soft !min-h-[44px] !px-3" aria-label="Previous question">
+      <div className="mb-5 flex items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          onClick={back}
+          className="clay-btn btn-soft !min-h-[48px] !w-12 !px-0"
+          aria-label={index === 0 ? "Back to the start" : "Previous question"}
+        >
           <Back className="h-5 w-5" />
         </button>
         <div
@@ -60,12 +74,21 @@ export function Quiz({ questions, answers, onAnswer, onFinish, onBack }: Props) 
             style={{ width: `${((index + 1) / questions.length) * 100}%` }}
           />
         </div>
-        <span className="min-w-[3.5rem] text-right font-display text-lg font-medium">
+        <span className="min-w-[3rem] text-right font-display text-lg font-medium" aria-hidden="true">
           {index + 1}/{questions.length}
         </span>
+        <button
+          type="button"
+          onClick={next}
+          disabled={!answered}
+          className="clay-btn btn-soft !min-h-[48px] !w-12 !px-0"
+          aria-label={last ? "Continue to the photo" : "Next question"}
+        >
+          <Forward className="h-5 w-5" />
+        </button>
       </div>
 
-      <div key={question.id} className="clay animate-pop p-5 sm:p-8">
+      <div key={question.id} className="clay animate-pop p-4 min-[360px]:p-5 sm:p-8">
         <h2
           id="question"
           ref={heading}
@@ -98,7 +121,13 @@ export function Quiz({ questions, answers, onAnswer, onFinish, onBack }: Props) 
   );
 }
 
-const STEP_LABELS = ["Strongly the left", "Somewhat the left", "In the middle", "Somewhat the right", "Strongly the right"];
+const STEP_LABELS = [
+  "Strongly the left",
+  "Somewhat the left",
+  "In the middle",
+  "Somewhat the right",
+  "Strongly the right",
+];
 
 function Spectrum({
   question,
@@ -115,9 +144,16 @@ function Spectrum({
         <span className="max-w-[45%]">{question.left}</span>
         <span className="max-w-[45%] text-right">{question.right}</span>
       </div>
-      <div className="mt-4 flex items-center justify-between gap-2" role="radiogroup" aria-labelledby="question">
+      <div className="mt-5 flex items-center justify-between gap-2" role="radiogroup" aria-labelledby="question">
         {STEP_LABELS.map((label, i) => {
-          const size = ["!h-14 !w-14", "!h-12 !w-12", "!h-11 !w-11", "!h-12 !w-12", "!h-14 !w-14"][i];
+          // Sized to fit five across even on a 320 px screen, and never squeezed into ovals.
+          const size = [
+            "!h-12 !w-12 sm:!h-14 sm:!w-14",
+            "!h-11 !w-11 sm:!h-12 sm:!w-12",
+            "!h-10 !w-10 sm:!h-11 sm:!w-11",
+            "!h-11 !w-11 sm:!h-12 sm:!w-12",
+            "!h-12 !w-12 sm:!h-14 sm:!w-14",
+          ][i];
           return (
             <button
               key={label}
@@ -126,13 +162,14 @@ function Spectrum({
               aria-checked={chosen === i}
               aria-label={`${label}: ${i < 2 ? question.left : i > 2 ? question.right : "between the two"}`}
               onClick={() => onChoose(i)}
-              className={`option !min-h-0 !justify-center !rounded-full !p-0 ${size}`}
+              className={`option !min-h-0 !flex-none !justify-center !rounded-full !p-0 ${size}`}
             >
               <span className="sr-only">{label}</span>
             </button>
           );
         })}
       </div>
+      <p className="mt-4 text-center text-sm text-ink-soft">Tap the circle that fits you best.</p>
     </div>
   );
 }
