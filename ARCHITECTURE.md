@@ -62,7 +62,7 @@ sequenceDiagram
     S->>S: score answers into a profile
     S->>L: profile + answers + animal roster
     L-->>S: animal, title, description, strengths, quirk, scene
-    S-->>C: result (validated; fallback if the model failed)
+    S-->>C: result (validated, with a fallback if the model failed)
     C->>S: POST /v1/portrait (animal, scene, selfie)
     S->>G: fixed prompt with the scene inside + selfie (store=false)
     G-->>S: picture
