@@ -1,6 +1,8 @@
-"""Chooses the animal and writes the result. The language model decides and phrases; the
-profile it works from is computed by `quiz.scoring`, and its answer is checked against the
-roster, so nothing it says can name an animal that does not exist."""
+"""Chooses the animal, the dog breed and the cat breed, and writes the results. The language
+model decides and phrases; the profile it works from is computed by `quiz.scoring`, and each
+answer is checked against its roster, so nothing it says can name a creature that does not
+exist. Each of the three is validated on its own: one bad pick falls back without costing the
+other two."""
 
 import logging
 import re
@@ -8,10 +10,10 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
-from yaid.animals import ANIMALS, ANIMALS_BY_ID, Animal, fallback_for
 from yaid.llm.errors import ModelUnavailableError
 from yaid.quiz.questions import QUESTIONS_BY_ID
 from yaid.quiz.scoring import Profile
+from yaid.rosters import KINDS, LABELS, ROSTERS, Kind, fallback_for, find
 
 logger = logging.getLogger(__name__)
 
@@ -20,12 +22,12 @@ class LanguageModel(Protocol):
     async def complete_json(self, system: str, user: str) -> dict[str, Any]: ...
 
 
-class Verdict(BaseModel):
-    """What the language model returns."""
+class Pick(BaseModel):
+    """What the language model returns for one of the three."""
 
     # Lengths are not enforced here: a model that runs long should be trimmed (see `clip`),
     # not lose its whole answer to the fallback.
-    animal_id: str
+    id: str
     title: str = Field(min_length=1)
     description: str = Field(min_length=1)
     strengths: list[str] = Field(min_length=1)
@@ -33,41 +35,54 @@ class Verdict(BaseModel):
     scene: str = Field(min_length=1)
 
 
-class Result(BaseModel):
-    """What the person is shown, and what the portrait is drawn from."""
+class Match(BaseModel):
+    """One result as the person sees it, and what its portrait is drawn from."""
 
-    animal_id: str
-    animal_name: str
+    kind: Kind
+    id: str
+    name: str
     title: str
     description: str
     strengths: list[str]
     quirk: str
     scene: str
+
+
+class Result(BaseModel):
+    """All three results, in the order they are shown."""
+
+    matches: list[Match]
     type_code: str
 
 
 SYSTEM = """You write the results for "Your Animal ID", a funny and cute personality quiz that \
-matches a person to the animal they would be.
+matches a person to the creatures they would be.
 
 You are given a nickname, a four-letter personality profile with how strongly they lean each \
-way, the answers they gave to everyday questions, and a roster of animals. Choose the ONE \
-roster animal that best fits their personality as a whole (use the vibe lines; do not just \
-map the letters, and feel free to pick a surprising but fitting animal). Then write the result.
+way, the answers they gave to everyday questions, and three rosters: ANIMALS, DOG BREEDS and \
+CAT BREEDS. Choose the ONE best fit from EACH roster for their personality as a whole (use \
+the vibe lines; do not just map the letters, and feel free to pick a surprising but fitting \
+one). The three picks should each fit the person, but need not feel like the same creature. \
+Then write a result for each.
 
 Tone: warm, affectionate and witty, like a friend teasing you kindly. Cute, never mean. \
 Address the person as "you". Never mention the four-letter code, "MBTI", "introvert", \
-"extravert" or any test terminology: describe behaviour and quirks instead. No emoji.
+"extravert" or any test terminology: describe behaviour and quirks instead. No emoji. Do not \
+repeat the same joke, phrase or quirk across the three results.
 
-Reply with ONE JSON object and nothing else, with exactly these keys:
-- "animal_id": the id of the chosen roster animal, copied exactly.
-- "title": a catchy title for them, 2 to 5 words, like "The Cozy Capybara". Max 40 characters.
-- "description": 2 to 3 sentences about why this animal is them. Funny, specific to their answers.
+Reply with ONE JSON object and nothing else, with exactly three keys, "animal", "dog" and \
+"cat", each an object with exactly these keys:
+- "id": the id of the chosen roster entry, copied exactly from that roster.
+- "title": a catchy title for them, 2 to 5 words, like "The Cozy Capybara" or "The Loyal \
+Labrador". Max 40 characters.
+- "description": 2 sentences about why this is them. Funny, specific to their answers.
 - "strengths": 3 short strengths, each 2 to 5 words.
 - "quirk": one endearing, gently funny quirk, one short sentence.
 - "scene": 1 to 2 sentences describing a photographic portrait of the person posing next to \
-that animal, with a setting, mood, pose and props that echo their personality and the \
-animal's habitat. Do not describe the person's face, hair or body (a photo of them is given \
-to the image model). The animal must look friendly and calm. No text or writing in the scene."""
+that creature, with a setting, mood, pose and props that echo their personality and the \
+creature's nature. Do not describe the person's face, hair or body (a photo of them is given \
+to the image model). Mention only that one creature. It must look friendly and calm. No text \
+or writing in the scene."""
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -92,58 +107,77 @@ def build_prompt(nickname: str, profile: Profile, answers: dict[str, int]) -> st
     for qid, answer in answers.items():
         question = QUESTIONS_BY_ID[qid]
         lines.append(f"- {question.prompt} → {question.describe(answer)}")
-    roster = "\n".join(f"- {a.id}: {a.name}, {a.vibe}" for a in ANIMALS)
+    rosters = "\n\n".join(
+        f"{LABELS[kind]}:\n" + "\n".join(f"- {a.id}: {a.name}, {a.vibe}" for a in ROSTERS[kind])
+        for kind in KINDS
+    )
     return (
         f"Nickname: {nickname}\nProfile {profile.code}\n{leans}\n\n"
-        f"Their answers:\n" + "\n".join(lines) + f"\n\nRoster:\n{roster}"
+        f"Their answers:\n" + "\n".join(lines) + f"\n\n{rosters}"
     )
 
 
 async def categorise(
     model: LanguageModel, nickname: str, profile: Profile, answers: dict[str, int]
 ) -> Result:
-    """Asks the model; on any failure falls back to a plain answer for the person's type, so
-    the portrait is never held up by the writing."""
+    """Asks the model once; each of the three picks that is missing or invalid, or all of them
+    if the model fails, is replaced by a plain answer for the person's type, so the portraits
+    are never held up by the writing."""
     try:
         raw = await model.complete_json(SYSTEM, build_prompt(nickname, profile, answers))
-        verdict = Verdict.model_validate(raw)
-        animal = ANIMALS_BY_ID[verdict.animal_id]
-    except (ModelUnavailableError, ValidationError, KeyError) as error:
-        # Field names and error kinds only: never the model's text or the nickname.
-        detail = (
-            sorted({f"{'.'.join(map(str, e['loc']))}:{e['type']}" for e in error.errors()})
-            if isinstance(error, ValidationError)
-            else []
-        )
-        logger.warning(
-            "falling back to the type's animal",
-            extra={"data": {"reason": type(error).__name__, "fields": detail}},
-        )
-        return _fallback(profile)
+    except ModelUnavailableError:
+        logger.warning("falling back to the type's picks", extra={"data": {"reason": "model"}})
+        raw = {}
     return Result(
-        animal_id=animal.id,
-        animal_name=animal.name,
-        title=clip(verdict.title, 60),
-        description=clip(verdict.description, 420),
-        strengths=[clip(s, 40) for s in verdict.strengths[:4]],
-        quirk=clip(verdict.quirk, 160),
-        scene=clip(verdict.scene, 400),
+        matches=[_match(kind, raw.get(kind), profile) for kind in KINDS],
         type_code=profile.code,
     )
 
 
-def _fallback(profile: Profile) -> Result:
-    animal: Animal = fallback_for(profile.code)
-    return Result(
-        animal_id=animal.id,
-        animal_name=animal.name,
-        title=f"The {animal.name}",
-        description=f"You have real {animal.name.lower()} energy: {animal.vibe}.",
+def _match(kind: Kind, raw: Any, profile: Profile) -> Match:
+    try:
+        pick = Pick.model_validate(raw)
+        entry = find(kind, pick.id)
+        if entry is None:
+            raise KeyError(pick.id)
+    except (ValidationError, KeyError) as error:
+        if raw is not None:  # a missing key is already explained by the model failing
+            # Field names and error kinds only: never the model's text or the nickname.
+            detail = (
+                sorted({f"{'.'.join(map(str, e['loc']))}:{e['type']}" for e in error.errors()})
+                if isinstance(error, ValidationError)
+                else []
+            )
+            logger.warning(
+                "falling back to the type's pick",
+                extra={"data": {"kind": kind, "reason": type(error).__name__, "fields": detail}},
+            )
+        return _fallback(kind, profile)
+    return Match(
+        kind=kind,
+        id=entry.id,
+        name=entry.name,
+        title=clip(pick.title, 60),
+        description=clip(pick.description, 420),
+        strengths=[clip(s, 40) for s in pick.strengths[:4]],
+        quirk=clip(pick.quirk, 160),
+        scene=clip(pick.scene, 400),
+    )
+
+
+def _fallback(kind: Kind, profile: Profile) -> Match:
+    entry = fallback_for(kind, profile.code)
+    noun = {"animal": "", "dog": " dog", "cat": " cat"}[kind]
+    return Match(
+        kind=kind,
+        id=entry.id,
+        name=entry.name,
+        title=f"The {entry.name}",
+        description=f"You have real {entry.name.lower()} energy: {entry.vibe}.",
         strengths=["Unmistakably you", "Great company", "Never boring"],
         quirk="Probably reading too much into this quiz.",
         scene=(
-            f"Standing side by side with a friendly {animal.name.lower()} in a sunny, "
+            f"Standing side by side with a friendly {entry.name.lower()}{noun} in a sunny, "
             "cosy outdoor setting."
         ),
-        type_code=profile.code,
     )

@@ -20,7 +20,9 @@ export default defineConfig({
       cwd: "..",
       env: { YAID_E2E_PORT: String(API) },
       url: `http://127.0.0.1:${API}/v1/health`,
-      reuseExistingServer: true,
+      // Never reuse: a stand-in left running from before a change to the API would silently
+      // test the old behaviour. A leftover on this port now fails the run instead.
+      reuseExistingServer: false,
       timeout: 60_000,
     },
     {

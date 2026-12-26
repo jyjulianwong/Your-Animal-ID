@@ -2,6 +2,14 @@
 
 Dated entries, newest first. No release versioning.
 
+## 2026-12-26 (three results and remembered answers)
+
+- Three results instead of one: your animal, your dog breed and your cat breed (32 entries each, two per personality type, in `animals.py`, `dogs.py`, `cats.py`). One language-model call picks all three and writes each; each pick is validated and falls back on its own. `POST /v1/analyze` now returns `matches` (animal, dog, cat) and `POST /v1/portrait` takes a `kind` and an `id`.
+- Three portraits, three ID cards (ANIMAL ID, DOG ID, CAT ID), each downloaded as `animal-id-`, `dog-id-` or `cat-id-` plus the nickname. The three portraits are painted in parallel and fail and retry independently. This triples the image generations per visit.
+- Portrait throttle raised from 1 request per second (burst 3) to 3 per second (burst 9), since one visitor now makes three at once. Language-model timeout raised from 15 s to 22 s for the longer reply.
+- Remembered answers: once the quiz is complete the nickname and answers are kept in this browser's `localStorage` only. On a refresh the welcome screen offers "Use my previous answers" (straight to the photo, with Back stepping through the questions as usual), "Start a fresh quiz", and "Forget my saved answers". Answers are used only if they still match the current questions, and are validated on the way back in. The photo and the results are never stored. Privacy wording changed to match.
+- Browser tests no longer reuse a stand-in API left running from an earlier change.
+
 ## 2026-12-26 (mobile and error handling pass)
 
 - Navigation: every step is a browser history entry, so a phone's Back button and swipe-back step through the flow (and Forward returns) instead of leaving the site. The quiz has a Next arrow as well as Back; the photo and the finished card survive going back and forth, and the same answers are never analysed twice.

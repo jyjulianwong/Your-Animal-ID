@@ -15,7 +15,7 @@ from typing import Any
 
 import uvicorn
 
-from yaid.animals import fallback_for
+from yaid.rosters import KINDS, fallback_for
 from yaid.server.app import app
 from yaid.server.routes import get_image_model, get_language_model
 
@@ -44,15 +44,18 @@ def gradient_png(width: int = 600, height: int = 800) -> str:
 class StandInLanguage:
     async def complete_json(self, system: str, user: str) -> dict[str, Any]:
         code = user.split("Profile ", 1)[1][:4]
-        animal = fallback_for(code)
-        return {
-            "animal_id": animal.id,
-            "title": f"The Cozy {animal.name}",
-            "description": f"You are pure {animal.name.lower()}: {animal.vibe}. Your friends adore it.",
-            "strengths": ["Warm company", "Great snacks sense", "Quiet confidence"],
-            "quirk": "Names every houseplant.",
-            "scene": f"Sitting on a sunny hillside beside a calm {animal.name.lower()}.",
-        }
+        reply: dict[str, Any] = {}
+        for kind in KINDS:
+            pick = fallback_for(kind, code)
+            reply[kind] = {
+                "id": pick.id,
+                "title": f"The Cozy {pick.name}",
+                "description": f"You are pure {pick.name.lower()}: {pick.vibe}. Your friends adore it.",
+                "strengths": ["Warm company", "Great snacks sense", "Quiet confidence"],
+                "quirk": "Names every houseplant.",
+                "scene": f"Sitting on a sunny hillside beside a calm {pick.name.lower()}.",
+            }
+        return reply
 
 
 class StandInImage:

@@ -1,8 +1,9 @@
 # Your Animal ID
 
 If you were an animal, which one would you be? Type a nickname, answer 16 quick everyday
-questions, add a selfie, and get a realistic portrait of you posing with your spirit animal, as a
-downloadable "Animal ID" photo card with your name signed in cursive. It's meant to be funny and cute.
+questions, add a selfie, and get three results: your spirit animal, your dog breed and your cat
+breed. Each comes with a realistic portrait of you posing with it, as a downloadable photo card
+with your name signed in cursive. It's meant to be funny and cute.
 
 **Alpha:** an early, pre-production build. Expect rough edges.
 
@@ -13,11 +14,11 @@ downloadable "Animal ID" photo card with your name signed in cursive. It's meant
  browser (GitHub Pages)              AWS (eu-west-2)
 ┌────────────────────────┐  HTTPS   ┌──────────────────────────────────────┐
 │ nickname → 16 questions│─────────▶│ API Gateway (throttled)              │
-│ → selfie → result      │          │   └─ Lambda (FastAPI)                │
+│ → selfie → 3 results   │          │   └─ Lambda (FastAPI)                │
 │ draws + downloads the  │◀─────────│        ├─ OpenRouter  (language)     │
 │ Animal ID card (canvas)│          │        └─ Gemini      (image)        │
 └────────────────────────┘          └──────────────────────────────────────┘
- everything in memory only           no database, no storage, no content logged
+ answers kept on this device only    no database, no storage, no content logged
 ```
 
 ## How it works
@@ -27,11 +28,18 @@ downloadable "Animal ID" photo card with your name signed in cursive. It's meant
    choice and a five-step spectrum.
 2. **Profile** (`quiz/scoring.py`): deterministic. The answers become a four-letter profile with
    how strongly each way the person leans. That code is never shown.
-3. **Animal** (`analysis.py`): the language model chooses one of 32 roster animals
-   (`animals.py`) from the profile and the answers, and writes the result and a portrait scene. If
-   it fails, the profile's own animal is used, so the portrait is never held up.
-4. **Portrait** (`portrait.py`): the image model gets the shrunken selfie and a fixed prompt with
-   the scene inside it. The browser then draws the Animal ID card and offers it for download.
+3. **Three matches** (`analysis.py`): in one call the language model chooses an animal, a dog
+   breed and a cat breed, each from a 32-entry roster (`animals.py`, `dogs.py`, `cats.py`), from
+   the profile and the answers, and writes each result and portrait scene. Each pick is checked on
+   its own; one that is invalid falls back to the profile's own entry, so the portraits are never
+   held up.
+4. **Portraits** (`portrait.py`): for each match the image model gets the shrunken selfie and a
+   fixed prompt with the scene inside it (three separate calls, in parallel, each retryable). The
+   browser then draws an ID card for each (Animal ID, Dog ID, Cat ID) and offers it for download.
+   Three portraits cost three image generations per visit.
+5. **Remembering** (`client/src/lib/saved.ts`): once all 16 questions are answered, the nickname and
+   answers are kept in the browser's own storage. On a return visit the welcome screen offers
+   "Use my previous answers" or "Start a fresh quiz", and "Forget my saved answers".
 
 ## Restrictions
 
@@ -86,7 +94,9 @@ including both model keys), then the repository variables `AWS_DEPLOY_ENABLED`, 
 
 ## Privacy
 
-No accounts, no database, no analytics. Answers and the photo live in the page's memory and are
-forgotten on reload. The selfie is shrunk in the browser (its metadata, such as location, is
-dropped) and sent once, through the API, to Google's Gemini with storage turned off. The language
+No accounts, no database, no analytics. The photo and the results live in the page's memory and are
+forgotten on reload. The one thing kept is the nickname and the quiz answers, in this browser's
+`localStorage` only (never sent anywhere to be stored), so a returning visitor can reuse them; they
+can be forgotten from the welcome screen, and clearing site data removes them. The selfie is shrunk in the browser (its metadata, such as location, is
+dropped) and sent through the API to Google's Gemini, once for each of the three portraits, with storage turned off. The language
 model sees the nickname and the answers, never the photo. Logs hold counts and error kinds only.

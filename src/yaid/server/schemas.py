@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from yaid.analysis import Result
+from yaid.rosters import Kind
 
 
 class QuestionOut(BaseModel):
@@ -38,7 +39,8 @@ class PhotoIn(BaseModel):
 
 
 class PortraitIn(BaseModel):
-    animal_id: str = Field(max_length=40)
+    kind: Kind
+    id: str = Field(max_length=60)
     scene: str = Field(min_length=1, max_length=400)
     photo: PhotoIn
 

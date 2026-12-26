@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addPhoto, json, PHONE, reachPhotoStep, SELFIE } from "./helpers";
+import { addPhoto, CARDS, expectAllPortraits, json, PHONE, reachPhotoStep, SELFIE } from "./helpers";
 
 test.use(PHONE);
 
@@ -128,6 +128,26 @@ test.describe("working out the animal fails", () => {
     await expect(dialog).not.toContainText("loc");
   });
 
+  const match = (kind: string) => ({
+    kind, id: "x", name: "X", title: "T", description: "D", strengths: ["s"], quirk: "q", scene: "sc",
+  });
+  for (const [label, body] of [
+    ["only two matches", { matches: [match("animal"), match("dog")], type_code: "ISTJ" }],
+    ["matches out of order", { matches: [match("dog"), match("animal"), match("cat")], type_code: "ISTJ" }],
+    ["the old single-result shape", { animal_id: "otter", title: "T", description: "D" }],
+    ["a match with no title", { matches: [match("animal"), match("dog"), { ...match("cat"), title: "" }], type_code: "ISTJ" }],
+  ] as const) {
+    test(`an unreadable result (${label}) is explained, not shown`, async ({ page }) => {
+      await reachPhotoStep(page);
+      await addPhoto(page);
+      await page.route(ANALYZE, (r) => r.fulfill(json(200, body)));
+      await reveal(page);
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog.getByRole("heading", { name: /scrambled/i })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+    });
+  }
+
   test("403 turns the whole page into the bare 403", async ({ page }) => {
     await reachPhotoStep(page);
     await addPhoto(page);
@@ -173,7 +193,7 @@ test.describe("working out the animal fails", () => {
   });
 });
 
-// --- Painting the portrait (shown where the picture will be) -----------------------------------
+// --- Painting the portraits (shown where each picture will be) -------------------------------
 
 async function toPortrait(page: Page, route: (r: import("@playwright/test").Route) => unknown) {
   await reachPhotoStep(page);
@@ -183,42 +203,72 @@ async function toPortrait(page: Page, route: (r: import("@playwright/test").Rout
   await expect(page.getByText("Sam, you are…")).toBeVisible();
 }
 
-test.describe("painting the portrait fails", () => {
+const alerts = (page: Page) => page.getByRole("alert");
+
+test.describe("painting the portraits fails", () => {
   for (const name of Object.keys(FAILURES) as Failure[]) {
-    test(`${name}: explains in place, keeps the result, and Try again recovers`, async ({ page }) => {
+    test(`${name}: explains in place, keeps the results, and Try again recovers`, async ({ page }) => {
       await toPortrait(page, FAILURES[name].run);
-      const alert = page.getByRole("alert");
-      await expect(alert.getByText(EXPECTED[name].title)).toBeVisible();
-      await expect(alert).toContainText(EXPECTED[name].message);
-      await expect(alert).toContainText("Your result below is safe");
-      // The written result is still there, and the buttons still work.
-      await expect(page.getByRole("heading", { name: /The Cozy/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Download my ID" })).toBeDisabled();
+      // Each of the three pictures fails on its own, in its own place.
+      await expect(alerts(page)).toHaveCount(3);
+      await expect(alerts(page).first().getByText(EXPECTED[name].title)).toBeVisible();
+      await expect(alerts(page).first()).toContainText(EXPECTED[name].message);
+      await expect(alerts(page).first()).toContainText("result below is safe");
+      // The written results are still there, and the buttons still work.
+      await expect(page.getByRole("heading", { level: 3, name: /The Cozy/ })).toHaveCount(3);
+      for (const id of ["animal", "dog", "cat"]) {
+        await expect(page.getByRole("button", { name: `Download ${id} ID` })).toBeDisabled();
+      }
       await expect(page.getByRole("button", { name: "Change photo" })).toBeEnabled();
 
       await page.unroute(PORTRAIT);
-      await alert.getByRole("button", { name: "Try again" }).click();
-      await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole("button", { name: "Download my ID" })).toBeEnabled();
+      for (let i = 0; i < 3; i++) {
+        await page.getByRole("button", { name: "Try again" }).first().click();
+      }
+      await expectAllPortraits(page);
+      for (const id of ["animal", "dog", "cat"]) {
+        await expect(page.getByRole("button", { name: `Download ${id} ID` })).toBeEnabled();
+      }
     });
   }
 
-  test("the studio being down (502 with our message) is said in our words", async ({ page }) => {
-    await toPortrait(page, (r) =>
-      r.fulfill(json(502, { detail: { code: "model_unavailable", message: "The portrait studio is busy. Please try again." } })),
-    );
-    await expect(page.getByRole("alert")).toContainText("The portrait studio is busy. Please try again.");
-    await expect(page.getByRole("alert").getByRole("button", { name: "Try again" })).toBeVisible();
+  test("one portrait failing leaves the other two, and retrying paints just that one", async ({
+    page,
+  }) => {
+    let dogAttempts = 0;
+    await reachPhotoStep(page);
+    await addPhoto(page);
+    await page.route(PORTRAIT, async (route) => {
+      const body = route.request().postDataJSON() as { kind: string };
+      if (body.kind === "dog" && dogAttempts++ === 0) {
+        return route.fulfill(
+          json(502, { detail: { code: "model_unavailable", message: "The portrait studio is busy. Please try again." } }),
+        );
+      }
+      return route.fallback();
+    });
+    await reveal(page);
+    await expect(page.getByRole("img", { name: CARDS.animal })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("img", { name: CARDS.cat })).toBeVisible({ timeout: 30_000 });
+    await expect(alerts(page)).toHaveCount(1);
+    await expect(alerts(page)).toContainText("The portrait studio is busy. Please try again.");
+    await expect(page.getByRole("button", { name: "Download animal ID" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Download dog ID" })).toBeDisabled();
+
+    await alerts(page).getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("img", { name: CARDS.dog })).toBeVisible({ timeout: 30_000 });
+    expect(dogAttempts).toBe(2);
+    await expect(alerts(page)).toHaveCount(0);
   });
 
   test("a refused photo points at Change photo and offers no pointless retry", async ({ page }) => {
     await toPortrait(page, (r) =>
       r.fulfill(json(422, { detail: { code: "portrait_refused", message: "The artist couldn’t draw that photo. Try a clear, well-lit selfie." } })),
     );
-    const alert = page.getByRole("alert");
-    await expect(alert).toContainText("couldn’t draw that photo");
-    await expect(alert).toContainText("Change photo");
-    await expect(alert.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(alerts(page)).toHaveCount(3);
+    await expect(alerts(page).first()).toContainText("couldn’t draw that photo");
+    await expect(alerts(page).first()).toContainText("Change photo");
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 
     // Change photo goes back, keeps everything, and a better photo then works.
     await page.unroute(PORTRAIT);
@@ -226,21 +276,29 @@ test.describe("painting the portrait fails", () => {
     await expect(page.getByRole("heading", { name: /Now, a selfie/ })).toBeVisible();
     await addPhoto(page);
     await reveal(page);
-    await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible({ timeout: 20_000 });
+    await expectAllPortraits(page);
+  });
+
+  test("the studio being down (502 with our message) is said in our words", async ({ page }) => {
+    await toPortrait(page, (r) =>
+      r.fulfill(json(502, { detail: { code: "model_unavailable", message: "The portrait studio is busy. Please try again." } })),
+    );
+    await expect(alerts(page).first()).toContainText("The portrait studio is busy. Please try again.");
+    await expect(alerts(page).first().getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
   test("a photo the server cannot use (422 bad_photo)", async ({ page }) => {
     await toPortrait(page, (r) =>
       r.fulfill(json(422, { detail: { code: "bad_photo", message: "That photo is too large." } })),
     );
-    await expect(page.getByRole("alert")).toContainText("That photo is too large.");
-    await expect(page.getByRole("alert").getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(alerts(page).first()).toContainText("That photo is too large.");
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   });
 
   test("413 from the gateway says the photo is too big", async ({ page }) => {
     await toPortrait(page, (r) => r.fulfill({ status: 413, contentType: "text/plain", body: "Request Entity Too Large" }));
-    await expect(page.getByRole("alert")).toContainText("too big to send");
-    await expect(page.getByRole("alert")).toContainText("Change photo");
+    await expect(alerts(page).first()).toContainText("too big to send");
+    await expect(alerts(page).first()).toContainText("Change photo");
   });
 
   test("403 turns the whole page into the bare 403", async ({ page }) => {
@@ -252,37 +310,39 @@ test.describe("painting the portrait fails", () => {
     await expect(page.getByText("Sam, you are…")).toHaveCount(0);
   });
 
-  test("a hung portrait times out and can be retried", async ({ page }) => {
+  test("hung portraits time out and can be retried", async ({ page }) => {
     await page.clock.install();
     await reachPhotoStep(page);
     await addPhoto(page);
     await page.route(PORTRAIT, () => undefined);
     await reveal(page);
-    await expect(page.getByText("Painting your portrait")).toBeVisible();
-    await page.clock.runFor(46_000);
-    await expect(page.getByRole("alert")).toContainText("taking too long");
-    await expect(page.getByRole("alert").getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText(/Painting your animal portrait/)).toBeVisible();
+    await page.clock.runFor(48_000);
+    await expect(alerts(page)).toHaveCount(3);
+    await expect(alerts(page).first()).toContainText("taking too long");
+    await expect(alerts(page).first().getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
-  test("leaving while painting cancels the request quietly", async ({ page }) => {
+  test("leaving while painting cancels the requests quietly", async ({ page }) => {
     await reachPhotoStep(page);
     await addPhoto(page);
-    let aborted = false;
+    let aborted = 0;
     page.on("requestfailed", (r) => {
-      if (r.url().endsWith("/v1/portrait")) aborted = true;
+      if (r.url().endsWith("/v1/portrait")) aborted++;
     });
     await page.route(PORTRAIT, () => undefined);
     await reveal(page);
-    await expect(page.getByText("Painting your portrait")).toBeVisible();
+    await expect(page.getByText(/Painting your animal portrait/)).toBeVisible();
+    await expect.poll(() => page.getByText(/Painting your/).count()).toBe(3);
     await page.getByRole("button", { name: "Change photo" }).click();
     await expect(page.getByRole("heading", { name: /Now, a selfie/ })).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect.poll(() => aborted).toBe(true);
+    await expect(alerts(page)).toHaveCount(0);
+    await expect.poll(() => aborted).toBeGreaterThan(0);
   });
 
-  test("Start over works even while the portrait has failed", async ({ page }) => {
+  test("Start over works even while the portraits have failed", async ({ page }) => {
     await toPortrait(page, FAILURES.server500.run);
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(alerts(page)).toHaveCount(3);
     await page.getByRole("button", { name: "Start over" }).click();
     await expect(page.getByRole("heading", { name: "Which one would you be?" })).toBeVisible();
   });
@@ -340,5 +400,5 @@ test("everything still works end to end after a run of failures", async ({ page 
   await page.unroute(ANALYZE);
   await reveal(page);
   await expect(page.getByText("Sam, you are…")).toBeVisible();
-  await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible({ timeout: 20_000 });
+  await expectAllPortraits(page);
 });

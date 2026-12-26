@@ -1,5 +1,5 @@
 # Your Animal ID
 
-A playful web app: answer 16 easy questions, add a selfie, and see which animal you would be, with an AI-made portrait of you next to it. Nothing is stored. Only available from the United Kingdom (Alpha).
+A playful web app: answer 16 easy questions, add a selfie, and see which animal, dog breed and cat breed you would be, each with an AI-made portrait of you next to it. Nothing is stored on a server; your answers are remembered on your own device only. Only available from the United Kingdom (Alpha).
 
 - Source: https://github.com/jyjulianwong/Your-Animal-ID

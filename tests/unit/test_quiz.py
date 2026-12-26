@@ -1,8 +1,8 @@
 import pytest
 
-from yaid.animals import ANIMALS, fallback_for
 from yaid.quiz.questions import QUESTIONS
 from yaid.quiz.scoring import AXES, AnswerError, score
+from yaid.rosters import KINDS, ROSTERS, fallback_for, find
 
 
 def test_four_questions_per_axis_and_enough_of_them() -> None:
@@ -66,9 +66,21 @@ def test_missing_and_out_of_range_answers_are_rejected() -> None:
         score({**answers, "nope": 0})
 
 
-def test_every_type_has_two_animals() -> None:
-    codes = {t for a in ANIMALS for t in a.types}
-    assert len(codes) == 16
-    for code in codes:
-        assert sum(code in a.types for a in ANIMALS) == 2
-        assert code in fallback_for(code).types
+def test_every_type_has_two_of_each_kind() -> None:
+    for kind in KINDS:
+        roster = ROSTERS[kind]
+        codes = {t for a in roster for t in a.types}
+        assert len(codes) == 16, kind
+        assert len(roster) == 32, kind
+        for code in codes:
+            assert sum(code in a.types for a in roster) == 2, (kind, code)
+            assert code in fallback_for(kind, code).types
+
+
+def test_find_is_forgiving_about_how_a_model_writes_the_id() -> None:
+    assert find("dog", "border-collie") is not None
+    assert find("dog", "Border Collie") is find("dog", "border-collie")
+    assert find("cat", "maine_coon") is find("cat", "maine-coon")
+    assert find("animal", "dragon") is None
+    # An id from another roster does not count.
+    assert find("dog", "otter") is None

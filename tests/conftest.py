@@ -4,8 +4,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from yaid.animals import ANIMALS
 from yaid.quiz.questions import QUESTIONS
+from yaid.rosters import KINDS, ROSTERS
 from yaid.server.app import app
 from yaid.server.routes import get_image_model, get_language_model
 
@@ -44,14 +44,25 @@ class FakeImageModel:
         return self.reply
 
 
-def good_verdict(animal_id: str = "otter") -> dict[str, Any]:
+def good_pick(pick_id: str, noun: str = "otter") -> dict[str, Any]:
     return {
-        "animal_id": animal_id,
-        "title": "The Cheerful Otter",
+        "id": pick_id,
+        "title": f"The Cheerful {noun.title()}",
         "description": "You hold hands with your friends so nobody drifts away.",
         "strengths": ["Endless enthusiasm", "Easy laughter", "Team spirit"],
         "quirk": "Turns every errand into a game.",
-        "scene": "Laughing on a sunny riverbank, holding a picnic basket.",
+        "scene": f"Laughing on a sunny riverbank beside a {noun}, holding a picnic basket.",
+    }
+
+
+def good_verdict(
+    animal: str = "otter", dog: str = "beagle", cat: str = "maine-coon"
+) -> dict[str, Any]:
+    """A well-formed reply from the language model: one pick from each roster."""
+    return {
+        "animal": good_pick(animal, "otter"),
+        "dog": good_pick(dog, "beagle"),
+        "cat": good_pick(cat, "maine coon"),
     }
 
 
@@ -79,5 +90,6 @@ def client(language: FakeLanguageModel, image: FakeImageModel) -> Iterator[TestC
     app.dependency_overrides.clear()
 
 
-def test_roster_is_unique() -> None:
-    assert len({a.id for a in ANIMALS}) == len(ANIMALS)
+def test_rosters_are_unique() -> None:
+    for kind in KINDS:
+        assert len({a.id for a in ROSTERS[kind]}) == len(ROSTERS[kind])

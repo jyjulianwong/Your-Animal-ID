@@ -1,4 +1,4 @@
-import type { Answers, Photo, Portrait, Question, Result } from "./types";
+import { KINDS, type Answers, type Match, type Photo, type Portrait, type Question, type Result } from "./types";
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
@@ -215,15 +215,24 @@ const isQuestions = (b: unknown): b is { questions: Question[] } =>
   b.questions.length > 0 &&
   b.questions.every((q) => isObject(q) && isText(q.id) && isText(q.prompt));
 
-const isResult = (b: unknown): b is Result =>
+const isMatch = (b: unknown): b is Match =>
   isObject(b) &&
-  isText(b.animal_id) &&
-  isText(b.animal_name) &&
+  isText(b.kind) &&
+  (KINDS as readonly string[]).includes(b.kind) &&
+  isText(b.id) &&
+  isText(b.name) &&
   isText(b.title) &&
   isText(b.description) &&
   isText(b.quirk) &&
   isText(b.scene) &&
   Array.isArray(b.strengths);
+
+/** Exactly one match of each kind, in the order the client shows them. */
+const isResult = (b: unknown): b is Result =>
+  isObject(b) &&
+  Array.isArray(b.matches) &&
+  b.matches.length === KINDS.length &&
+  b.matches.every((m, i) => isMatch(m) && m.kind === KINDS[i]);
 
 const isPortrait = (b: unknown): b is Portrait =>
   isObject(b) && isText(b.mime_type) && isText(b.data);
@@ -241,12 +250,12 @@ export const analyze = (nickname: string, answers: Answers, signal?: AbortSignal
   call(
     "/v1/analyze",
     isResult,
-    { signal, timeoutMs: 30_000, busyMessage: BUSY },
+    { signal, timeoutMs: 32_000, busyMessage: BUSY },
     post({ nickname, answers: Object.entries(answers).map(([id, choice]) => ({ id, choice })) }),
   );
 
 export const makePortrait = (
-  result: Result,
+  match: Match,
   photo: Photo,
   signal?: AbortSignal,
 ): Promise<Portrait> =>
@@ -259,8 +268,9 @@ export const makePortrait = (
       busyMessage: "The portrait studio is busy right now. Please try again in a moment.",
     },
     post({
-      animal_id: result.animal_id,
-      scene: result.scene,
+      kind: match.kind,
+      id: match.id,
+      scene: match.scene,
       photo: { mime_type: photo.mime_type, data: photo.data },
     }),
   );

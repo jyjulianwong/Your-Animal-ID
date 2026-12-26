@@ -49,3 +49,17 @@ export const json = (status: number, body: unknown) => ({
   contentType: "application/json",
   body: JSON.stringify(body),
 });
+
+/** The three ID cards, by the alt text each is given. */
+export const CARDS = {
+  animal: /Sam’s Animal ID/,
+  dog: /Sam’s Dog ID/,
+  cat: /Sam’s Cat ID/,
+} as const;
+
+/** Waits for all three portraits (an animal, a dog breed and a cat breed) to be painted. */
+export async function expectAllPortraits(page: Page, timeout = 30_000) {
+  for (const card of Object.values(CARDS)) {
+    await expect(page.getByRole("img", { name: card })).toBeVisible({ timeout });
+  }
+}

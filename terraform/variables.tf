@@ -84,13 +84,13 @@ variable "api_throttle_burst" {
 }
 
 variable "portrait_throttle_rate" {
-  description = "Steady-state POST /v1/portrait requests per second across all visitors. This is the route that spends money on image generation."
+  description = "Steady-state POST /v1/portrait requests per second across all visitors. This is the route that spends money on image generation. One visitor makes three requests at once (animal, dog, cat), so this allows about one visitor per second."
   type        = number
-  default     = 1
+  default     = 3
 }
 
 variable "portrait_throttle_burst" {
-  description = "Burst POST /v1/portrait requests across all visitors"
+  description = "Burst POST /v1/portrait requests across all visitors: three visitors starting at the same moment"
   type        = number
-  default     = 3
+  default     = 9
 }

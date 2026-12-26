@@ -133,8 +133,8 @@ export function PhotoStep({ nickname, photo, onPhoto, onContinue, onBack }: Prop
         </button>
 
         <p className="mt-3 text-sm text-ink-soft">
-          Your photo is sent once to Google’s Gemini to paint the portrait, and isn’t kept. Only a
-          shrunken copy, without its location data, leaves your device.
+          Your photo is sent to Google’s Gemini to paint your three portraits (once for each), and
+          isn’t kept. Only a shrunken copy, without its location data, leaves your device.
         </p>
       </div>
     </section>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiError, analyze, getQuestions, toApiError } from "./lib/api";
-import type { Answers, Photo, Question, Result } from "./lib/types";
+import { forget, isComplete, load, save, type Saved } from "./lib/saved";
+import type { Answers, Kind, Photo, Question, Result } from "./lib/types";
 import { ErrorDialog } from "./components/ErrorDialog";
 import { Forbidden } from "./components/Forbidden";
 import { Header } from "./components/Header";
@@ -33,7 +34,8 @@ export function App() {
   const [answers, setAnswers] = useState<Answers>({});
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const [card, setCard] = useState<Card | null>(null);
+  const [cards, setCards] = useState<Partial<Record<Kind, Card>>>({});
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [analysing, setAnalysing] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const analysis = useRef<AbortController>();
@@ -42,12 +44,18 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController();
     setLoadError(null);
-    getQuestions(controller.signal).then(setQuestions, (e: unknown) => {
-      const failure = toApiError(e);
-      if (failure.cancelled) return;
-      if (failure.forbidden) setForbidden(true);
-      else setLoadError(failure);
-    });
+    getQuestions(controller.signal).then(
+      (loaded) => {
+        setSaved(load(loaded)); // answers remembered from an earlier visit, if they still fit
+        setQuestions(loaded);
+      },
+      (e: unknown) => {
+        const failure = toApiError(e);
+        if (failure.cancelled) return;
+        if (failure.forbidden) setForbidden(true);
+        else setLoadError(failure);
+      },
+    );
     return () => controller.abort();
   }, [loadAttempt]);
 
@@ -98,12 +106,30 @@ export function App() {
     window.scrollTo(0, 0);
   }, [place.step, place.q]);
 
-  // The card's address is an object URL: release it when it is replaced or the app closes.
+  // Each finished card's address is an object URL. They are released together, when the
+  // portraits are thrown away (a new photo or new answers) or the app closes.
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  const clearCards = useCallback(() => {
+    for (const card of Object.values(cardsRef.current)) URL.revokeObjectURL(card.url);
+    setCards({});
+  }, []);
   useEffect(() => {
     return () => {
-      if (card) URL.revokeObjectURL(card.url);
+      for (const card of Object.values(cardsRef.current)) URL.revokeObjectURL(card.url);
     };
-  }, [card]);
+  }, []);
+  const onCard = useCallback(
+    (kind: Kind, card: Card) => setCards((current) => (current[kind] ? current : { ...current, [kind]: card })),
+    [],
+  );
+
+  // Once every question is answered, remember the answers on this device for next time.
+  useEffect(() => {
+    if (!questions || !isComplete(questions, answers) || !nickname.trim()) return;
+    save(questions, nickname, answers);
+    setSaved(load(questions));
+  }, [questions, nickname, answers]);
 
   // --- Actions -------------------------------------------------------------------------------
 
@@ -112,7 +138,7 @@ export function App() {
   const start = (name: string) => {
     if (name !== nickname) {
       setResult(null);
-      setCard(null);
+      clearCards();
     }
     setNickname(name);
     go({ step: "quiz", q: 0 });
@@ -122,14 +148,14 @@ export function App() {
     if (answers[id] !== choice) {
       // The animal depends on the answers, so a changed answer means a new result.
       setResult(null);
-      setCard(null);
+      clearCards();
     }
     setAnswers((a) => ({ ...a, [id]: choice }));
   };
 
   const changePhoto = (next: Photo | null) => {
     setPhoto(next);
-    setCard(null); // the portrait is of the old photo; the animal stays
+    clearCards(); // the portraits are of the old photo; the matches stay
   };
 
   const restart = () => {
@@ -137,9 +163,29 @@ export function App() {
     setAnswers({});
     setPhoto(null);
     setResult(null);
-    setCard(null);
+    clearCards();
     setError(null);
     go(START);
+  };
+
+  /** Skip the questions: load the remembered answers and go straight to the photo. Every
+   * question goes into history on the way, exactly as if they had been answered now, so Back
+   * (the phone's or the quiz's own arrow) steps through them one by one as usual. */
+  const useSaved = () => {
+    if (!saved || !questions) return;
+    if (saved.nickname !== nickname || JSON.stringify(saved.answers) !== JSON.stringify(answers)) {
+      setResult(null);
+      clearCards();
+    }
+    setNickname(saved.nickname);
+    setAnswers(saved.answers);
+    for (let q = 0; q < questions.length; q++) go({ step: "quiz", q });
+    go({ step: "photo", q: 0 });
+  };
+
+  const forgetSaved = () => {
+    forget();
+    setSaved(null);
   };
 
   const reveal = async () => {
@@ -152,7 +198,7 @@ export function App() {
       const outcome = await analyze(nickname, answers, controller.signal);
       if (controller.signal.aborted) return;
       setResult(outcome);
-      setCard(null);
+      clearCards();
       go({ step: "result", q: 0 });
     } catch (e) {
       const failure = toApiError(e);
@@ -203,7 +249,15 @@ export function App() {
           </div>
         ) : (
           <>
-            {showing.step === "welcome" && <Welcome initialName={nickname} onStart={start} />}
+            {showing.step === "welcome" && (
+              <Welcome
+                initialName={nickname}
+                saved={saved}
+                onStart={start}
+                onUseSaved={useSaved}
+                onForget={forgetSaved}
+              />
+            )}
             {showing.step === "quiz" && (
               <Quiz
                 questions={questions}
@@ -229,8 +283,8 @@ export function App() {
                 nickname={nickname}
                 result={result}
                 photo={photo}
-                card={card}
-                onCard={setCard}
+                cards={cards}
+                onCard={onCard}
                 onForbidden={onForbidden}
                 onChangePhoto={back}
                 onRestart={restart}

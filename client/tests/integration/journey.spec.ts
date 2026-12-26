@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectAllPortraits } from "./helpers";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,13 +24,19 @@ test("the whole journey: nickname, 16 questions, selfie, result, download", asyn
   await page.getByRole("button", { name: "Reveal my animal" }).click();
 
   await expect(page.getByText("Sam, you are…")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /The Cozy/ })).toBeVisible();
-  const card = page.getByRole("img", { name: /Sam’s Animal ID/ });
-  await expect(card).toBeVisible();
+  // Three matches: an animal, a dog breed and a cat breed, each with its own title and picture.
+  await expect(page.getByRole("heading", { level: 3, name: /The Cozy/ })).toHaveCount(3);
+  await expectAllPortraits(page);
 
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download my ID" }).click();
-  expect((await download).suggestedFilename()).toBe("animal-id-sam.png");
+  for (const [button, file] of [
+    ["Download animal ID", "animal-id-sam.png"],
+    ["Download dog ID", "dog-id-sam.png"],
+    ["Download cat ID", "cat-id-sam.png"],
+  ] as const) {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: button }).click();
+    expect((await download).suggestedFilename()).toBe(file);
+  }
 
   await page.getByRole("button", { name: "Start over" }).click();
   await expect(page.getByRole("heading", { name: "Which one would you be?" })).toBeVisible();

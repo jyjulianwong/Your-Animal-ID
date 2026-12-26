@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     ssm_gemini_param: str = ""
 
     # API Gateway cuts a request off at 30 s; each call is bounded to fit inside that.
-    language_timeout_seconds: float = 15.0
+    language_timeout_seconds: float = 22.0
     image_timeout_seconds: float = 26.0
     # Largest accepted selfie, in bytes after decoding (the client shrinks it first).
     max_photo_bytes: int = 4_000_000

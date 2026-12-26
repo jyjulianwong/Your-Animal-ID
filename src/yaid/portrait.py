@@ -1,11 +1,11 @@
-"""Draws the person next to their animal."""
+"""Draws the person next to their animal, dog breed or cat breed."""
 
 import base64
 import binascii
 from typing import Protocol
 
 from yaid.analysis import clean
-from yaid.animals import ANIMALS_BY_ID
+from yaid.rosters import BY_ID, SUBJECT, Kind
 
 ALLOWED_MIME = frozenset({"image/jpeg", "image/png", "image/webp"})
 
@@ -34,10 +34,10 @@ def check_photo(mime: str, data_base64: str, max_bytes: int) -> None:
         raise PhotoError("that photo could not be read")
 
 
-def build_prompt(animal_id: str, scene: str) -> str:
+def build_prompt(kind: Kind, pick_id: str, scene: str) -> str:
     """The fixed instructions, with the model-written scene inside them. The client sends the
     scene back, so it is bounded and cleaned here and can never replace the instructions."""
-    animal = ANIMALS_BY_ID[animal_id].name.lower()
+    animal = SUBJECT[kind].format(name=BY_ID[kind][pick_id].name).lower()
     return (
         "Using the attached photo as the reference for the person, create a realistic, "
         "high-quality photographic portrait of that exact same person posing together with a "
@@ -53,6 +53,6 @@ def build_prompt(animal_id: str, scene: str) -> str:
 
 
 async def draw(
-    model: ImageModel, animal_id: str, scene: str, photo_mime: str, photo_base64: str
+    model: ImageModel, kind: Kind, pick_id: str, scene: str, photo_mime: str, photo_base64: str
 ) -> tuple[str, str]:
-    return await model.generate(build_prompt(animal_id, scene), photo_mime, photo_base64)
+    return await model.generate(build_prompt(kind, pick_id, scene), photo_mime, photo_base64)

@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { addPhoto, answerAll, PHONE, reachPhotoStep, reachResult, startQuiz } from "./helpers";
+import {
+  addPhoto,
+  answerAll,
+  expectAllPortraits,
+  PHONE,
+  reachPhotoStep,
+  reachResult,
+  startQuiz,
+} from "./helpers";
 
 test.use(PHONE);
 
@@ -61,30 +69,30 @@ test.describe("navigating back and forth", () => {
       if (r.url().endsWith("/v1/portrait")) calls.portrait++;
     });
     await reachResult(page);
-    await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible({ timeout: 20_000 });
-    expect(calls).toEqual({ analyze: 1, portrait: 1 });
+    await expectAllPortraits(page);
+    expect(calls).toEqual({ analyze: 1, portrait: 3 });
 
-    // Browser Back, then Forward: the finished card is shown again without a new portrait.
+    // Browser Back, then Forward: the finished cards are shown again without new portraits.
     await page.goBack();
     await expect(page.getByAltText("Your selfie")).toBeVisible();
     await page.goForward();
-    await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible();
-    expect(calls).toEqual({ analyze: 1, portrait: 1 });
+    await expectAllPortraits(page);
+    expect(calls).toEqual({ analyze: 1, portrait: 3 });
 
     // "Change photo" returns to the photo step with the old photo still there.
     await page.getByRole("button", { name: "Change photo" }).click();
     await expect(page.getByAltText("Your selfie")).toBeVisible();
     // The same photo and answers: straight back to the same result, no new calls.
     await page.getByRole("button", { name: "Reveal my animal" }).click();
-    await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible();
-    expect(calls).toEqual({ analyze: 1, portrait: 1 });
+    await expectAllPortraits(page);
+    expect(calls).toEqual({ analyze: 1, portrait: 3 });
 
-    // A new photo means a new portrait, but the animal is not asked for again.
+    // A new photo means three new portraits, but the matches are not asked for again.
     await page.getByRole("button", { name: "Change photo" }).click();
     await addPhoto(page);
     await page.getByRole("button", { name: "Reveal my animal" }).click();
-    await expect(page.getByRole("img", { name: /Sam’s Animal ID/ })).toBeVisible({ timeout: 20_000 });
-    expect(calls).toEqual({ analyze: 1, portrait: 2 });
+    await expectAllPortraits(page);
+    expect(calls).toEqual({ analyze: 1, portrait: 6 });
   });
 
   test("changing an answer asks for a new animal", async ({ page }) => {
@@ -109,6 +117,10 @@ test.describe("navigating back and forth", () => {
     await reachResult(page);
     await page.getByRole("button", { name: "Start over" }).click();
     await expect(page.getByRole("heading", { name: "Which one would you be?" })).toBeVisible();
+    // The finished quiz is remembered, so the visitor is offered it back; a fresh quiz keeps
+    // the nickname.
+    await expect(page.getByText("Welcome back, Sam!")).toBeVisible();
+    await page.getByRole("button", { name: "Start a fresh quiz" }).click();
     await expect(page.getByLabel("What should we call you?")).toHaveValue("Sam");
     // Back into the finished flow is refused: there is nothing left to show.
     await page.goBack();
@@ -116,7 +128,9 @@ test.describe("navigating back and forth", () => {
     await expect(page.getByText("Sam, you are…")).toHaveCount(0);
     // And a fresh run starts at question 1 with nothing chosen.
     await page.goto("/");
-    await startQuiz(page);
+    await page.getByRole("button", { name: "Start a fresh quiz" }).click();
+    await page.getByRole("button", { name: "Find my animal" }).click();
+    await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
     await expect(page.getByRole("radio").first()).toHaveAttribute("aria-checked", "false");
   });
 
@@ -147,7 +161,7 @@ test.describe("navigating back and forth", () => {
 
   test("on the result, Download is on screen on a phone without scrolling", async ({ page }) => {
     await reachResult(page);
-    const download = page.getByRole("button", { name: "Download my ID" });
+    const download = page.getByRole("button", { name: "Download animal ID" });
     await expect(download).toBeVisible();
     const box = await download.boundingBox();
     // Below the portrait but reachable in a couple of swipes, not 2000 px down.

@@ -10,14 +10,26 @@ export interface Question {
 /** The index of a choice, or 0 to 4 along a spectrum. */
 export type Answers = Record<string, number>;
 
-export interface Result {
-  animal_id: string;
-  animal_name: string;
+/** What a person can be matched with: an animal, a dog breed and a cat breed. */
+export type Kind = "animal" | "dog" | "cat";
+
+export const KINDS: readonly Kind[] = ["animal", "dog", "cat"];
+
+/** One result: who they are matched with, and the writing about it. */
+export interface Match {
+  kind: Kind;
+  id: string;
+  name: string;
   title: string;
   description: string;
   strengths: string[];
   quirk: string;
   scene: string;
+}
+
+/** All three results, in the order shown. */
+export interface Result {
+  matches: Match[];
   type_code: string;
 }
 

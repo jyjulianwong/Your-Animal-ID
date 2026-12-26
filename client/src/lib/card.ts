@@ -15,9 +15,13 @@ export const CARD_HEIGHT = CARD.border + CARD.photoHeight + CARD.strip;
 export interface CardContent {
   portraitUrl: string;
   nickname: string;
+  /** The small heading above the name: "ANIMAL ID", "DOG ID" or "CAT ID". */
+  label: string;
   animalName: string;
   title: string;
 }
+
+export const CARD_LABELS = { animal: "ANIMAL ID", dog: "DOG ID", cat: "CAT ID" } as const;
 
 const loadImage = (url: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
@@ -94,7 +98,7 @@ export async function renderCard(content: CardContent): Promise<HTMLCanvasElemen
   ctx.fillStyle = "#C2410C";
   ctx.font = '700 28px "Nunito Variable", sans-serif';
   ctx.letterSpacing = "6px";
-  ctx.fillText("ANIMAL ID", left, stripTop + 78);
+  ctx.fillText(content.label, left, stripTop + 78);
   ctx.letterSpacing = "0px";
   ctx.fillStyle = "#7C2D12";
   const nameSize = fitFont(ctx, content.animalName, '"Fredoka Variable", sans-serif', 66, 440);
@@ -135,7 +139,7 @@ export const toBlob = (canvas: HTMLCanvasElement): Promise<Blob> =>
   );
 
 /** A safe file name from a nickname: letters and digits only. */
-export function fileName(nickname: string): string {
+export function fileName(nickname: string, kind: keyof typeof CARD_LABELS = "animal"): string {
   const slug = nickname.normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `animal-id-${slug.toLowerCase() || "me"}.png`;
+  return `${kind}-id-${slug.toLowerCase() || "me"}.png`;
 }

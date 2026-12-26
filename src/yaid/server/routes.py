@@ -4,7 +4,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from yaid import analysis, portrait
-from yaid.animals import ANIMALS_BY_ID
 from yaid.common.secrets import resolve_secret
 from yaid.common.settings import Settings, get_settings
 from yaid.llm.errors import ModelUnavailableError, PortraitRefusedError
@@ -13,6 +12,7 @@ from yaid.llm.models import ModelConfigError, parse_model
 from yaid.llm.openrouter import OpenRouterClient
 from yaid.quiz.questions import QUESTIONS
 from yaid.quiz.scoring import AnswerError, score
+from yaid.rosters import BY_ID
 from yaid.server.schemas import (
     AnalyzeIn,
     AnalyzeOut,
@@ -89,7 +89,7 @@ async def analyze(body: AnalyzeIn, model: LanguageModelDep) -> analysis.Result:
 async def make_portrait(
     body: PortraitIn, model: ImageModelDep, settings: SettingsDep
 ) -> PortraitOut:
-    if body.animal_id not in ANIMALS_BY_ID:
+    if body.id not in BY_ID[body.kind]:
         raise HTTPException(422, detail={"code": "bad_animal", "message": "Unknown animal."})
     try:
         portrait.check_photo(body.photo.mime_type, body.photo.data, settings.max_photo_bytes)
@@ -97,7 +97,7 @@ async def make_portrait(
         raise HTTPException(422, detail={"code": "bad_photo", "message": f"{error}."}) from error
     try:
         mime, data = await portrait.draw(
-            model, body.animal_id, body.scene, body.photo.mime_type, body.photo.data
+            model, body.kind, body.id, body.scene, body.photo.mime_type, body.photo.data
         )
     except PortraitRefusedError as error:
         raise HTTPException(
