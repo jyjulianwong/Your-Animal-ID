@@ -1,0 +1,73 @@
+[project]
+name = "your-animal-id"
+version = "0.1.0"
+description = "A playful personality quiz that turns you and your selfie into a portrait with your spirit animal."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic-settings>=2.6,<3.0",
+    "pydantic>=2.9,<3.0",
+]
+
+[project.optional-dependencies]
+# HTTP layer, installed by the Lambda. The local dev server (uvicorn) is a dev dependency.
+server = [
+    "fastapi>=0.115,<1.0",
+    "geoip2fast>=1.2,<2.0",  # offline IP-to-country lookup (server/restrictions.py)
+    "httpx>=0.27,<1.0",  # OpenRouter and Gemini clients
+    "mangum>=0.19,<0.20",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13,<2.0",
+    "pre-commit>=4.0,<5.0",
+    "pytest-asyncio>=0.24,<2.0",
+    "pytest-cov>=6.0,<7.0",
+    "pytest>=8.3,<9.0",
+    "ruff>=0.15,<1.0",
+    "uvicorn[standard]>=0.32,<1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/yaid"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# Vendored Claude Code skills are not this project's code.
+extend-exclude = [".claude"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["F401"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection pattern is a function call in an argument default by
+# design, not the mutable-default bug B008 exists to catch.
+extend-immutable-calls = ["fastapi.Query", "fastapi.Depends", "fastapi.Path", "fastapi.Body"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["mangum.*", "geoip2fast.*", "boto3.*", "botocore.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "--cov=yaid --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["src/yaid"]
