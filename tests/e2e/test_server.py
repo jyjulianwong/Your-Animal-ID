@@ -1,6 +1,6 @@
 """The real API with stand-ins for both models, for the browser tests and local poking.
 
-    uv run --all-extras python -m tests.e2e_server
+    uv run --all-extras python -m tests.e2e.test_server
 
 Everything else is real: the questions, the scoring, the validation, the restrictions. The
 language model picks the animal for the profile it is shown, and the image model returns a

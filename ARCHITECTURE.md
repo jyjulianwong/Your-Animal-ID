@@ -41,7 +41,7 @@ flowchart LR
 
 Import rules: `quiz/`, `animals.py`, `analysis.py`, `portrait.py` know nothing of HTTP; `llm/` holds
 the two provider clients behind small protocols (`LanguageModel`, `ImageModel`); `server/` wires
-them in as FastAPI dependencies, which is how the tests and `tests/e2e_server.py` swap in stand-ins.
+them in as FastAPI dependencies, which is how the tests and `tests/e2e/test_server.py` swap in stand-ins.
 
 ## 2. Data flow
 

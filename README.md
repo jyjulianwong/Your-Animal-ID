@@ -54,7 +54,7 @@ No keys? Run the whole app against stand-in models (a rule-based "language model
 generated gradient instead of a portrait):
 
 ```bash
-uv run --all-extras python -m tests.e2e_server         # API on :8000
+uv run --all-extras python -m tests.e2e.test_server         # API on :8000
 cd client && npm run dev
 ```
 
