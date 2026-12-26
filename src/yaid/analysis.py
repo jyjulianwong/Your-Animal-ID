@@ -23,12 +23,14 @@ class LanguageModel(Protocol):
 class Verdict(BaseModel):
     """What the language model returns."""
 
+    # Lengths are not enforced here: a model that runs long should be trimmed (see `clip`),
+    # not lose its whole answer to the fallback.
     animal_id: str
-    title: str = Field(min_length=1, max_length=60)
-    description: str = Field(min_length=1, max_length=420)
-    strengths: list[str] = Field(min_length=1, max_length=4)
-    quirk: str = Field(min_length=1, max_length=160)
-    scene: str = Field(min_length=1, max_length=400)
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    strengths: list[str] = Field(min_length=1)
+    quirk: str = Field(min_length=1)
+    scene: str = Field(min_length=1)
 
 
 class Result(BaseModel):
@@ -75,6 +77,15 @@ def clean(text: str) -> str:
     return _CONTROL.sub(" ", text).strip()
 
 
+def clip(text: str, limit: int) -> str:
+    """Cleans `text` and cuts it to `limit` characters, at a word boundary where possible."""
+    text = clean(text)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0] if " " in text[:limit] else text[:limit]
+    return cut.rstrip(" ,;:-") + "…"
+
+
 def build_prompt(nickname: str, profile: Profile, answers: dict[str, int]) -> str:
     leans = "\n".join(f"- {a.label}: {a.percent}% lean" for a in profile.axes)
     lines = []
@@ -98,19 +109,25 @@ async def categorise(
         verdict = Verdict.model_validate(raw)
         animal = ANIMALS_BY_ID[verdict.animal_id]
     except (ModelUnavailableError, ValidationError, KeyError) as error:
+        # Field names and error kinds only: never the model's text or the nickname.
+        detail = (
+            sorted({f"{'.'.join(map(str, e['loc']))}:{e['type']}" for e in error.errors()})
+            if isinstance(error, ValidationError)
+            else []
+        )
         logger.warning(
             "falling back to the type's animal",
-            extra={"data": {"reason": str(type(error).__name__)}},
+            extra={"data": {"reason": type(error).__name__, "fields": detail}},
         )
         return _fallback(profile)
     return Result(
         animal_id=animal.id,
         animal_name=animal.name,
-        title=clean(verdict.title),
-        description=clean(verdict.description),
-        strengths=[clean(s) for s in verdict.strengths],
-        quirk=clean(verdict.quirk),
-        scene=clean(verdict.scene),
+        title=clip(verdict.title, 60),
+        description=clip(verdict.description, 420),
+        strengths=[clip(s, 40) for s in verdict.strengths[:4]],
+        quirk=clip(verdict.quirk, 160),
+        scene=clip(verdict.scene, 400),
         type_code=profile.code,
     )
 
