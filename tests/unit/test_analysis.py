@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any
 
 from yaid.analysis import categorise, clip
 from yaid.animals import ANIMALS
@@ -7,7 +8,7 @@ from yaid.quiz.scoring import score
 
 
 class _Long:
-    async def complete_json(self, system: str, user: str) -> dict:
+    async def complete_json(self, system: str, user: str) -> dict[str, Any]:
         return {
             "animal_id": ANIMALS[0].id,
             "title": "word " * 40,
