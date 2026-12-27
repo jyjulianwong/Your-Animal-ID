@@ -87,7 +87,7 @@ flowchart TB
     GH["GitHub Actions (OIDC)"] -->|terraform apply, update-function-code| AWS
     subgraph AWS["AWS eu-west-2"]
         APIGW["API Gateway HTTP API<br/>throttled; tighter on POST /v1/portrait"]
-        FN["Lambda yaid-api (512 MB, 29 s)"]
+        FN["Lambda yaid-server (512 MB, 29 s)"]
         SSM[("SSM SecureStrings<br/>two model keys")]
         S3[("S3 artifacts<br/>Lambda zips")]
         SNS["SNS alerts (email)"]

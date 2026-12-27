@@ -148,7 +148,7 @@ data "aws_iam_policy_document" "github_actions" {
       "lambda:GetFunction",
     ]
     resources = [
-      "arn:aws:lambda:${var.aws_region}:${var.aws_account_id}:function:${local.scoped_prefix}-api",
+      "arn:aws:lambda:${var.aws_region}:${var.aws_account_id}:function:${local.scoped_prefix}-server",
     ]
   }
 

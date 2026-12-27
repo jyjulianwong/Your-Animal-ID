@@ -152,7 +152,7 @@ data "archive_file" "placeholder" {
 }
 
 resource "aws_lambda_function" "api" {
-  function_name    = "${local.scoped_prefix}-api"
+  function_name    = "${local.scoped_prefix}-server"
   role             = aws_iam_role.lambda.arn
   runtime          = "python3.12"
   architectures    = ["x86_64"]
