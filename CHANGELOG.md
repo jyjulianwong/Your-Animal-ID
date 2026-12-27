@@ -2,6 +2,10 @@
 
 Dated entries, newest first. No release versioning.
 
+## 2026-12-27 (app icons)
+
+- The paw now shows on phones and when the site is added to a home screen: `favicon.ico` (16/32/48), 16 and 32 px PNGs, an opaque Apple touch icon, Android 192/512, a maskable icon, `site.webmanifest` and their link tags (the AstroLocator set). Before, only an SVG was linked, which iOS home screens and installed web apps don't use. `scripts/make_icons.sh` regenerates them from `favicon.svg`.
+
 ## 2026-12-26 (three results and remembered answers)
 
 - Three results instead of one: your animal, your dog breed and your cat breed (32 entries each, two per personality type, in `animals.py`, `dogs.py`, `cats.py`). One language-model call picks all three and writes each; each pick is validated and falls back on its own. `POST /v1/analyze` now returns `matches` (animal, dog, cat) and `POST /v1/portrait` takes a `kind` and an `id`.

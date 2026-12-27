@@ -51,3 +51,26 @@ test("a refused visitor sees only a 403", async ({ page }) => {
   await expect(page.getByText("Forbidden")).toBeVisible();
   await expect(page.getByText("Your Animal ID")).toHaveCount(0);
 });
+
+test("the favicon and app icons are served and declared for every platform", async ({ page, request }) => {
+  await page.goto("/");
+  const hrefs = await page.locator("link[rel~='icon'], link[rel='apple-touch-icon'], link[rel='manifest']").evaluateAll(
+    (links) => links.map((l) => l.getAttribute("href") as string),
+  );
+  const expected = ["favicon.ico", "favicon-32x32.png", "favicon-16x16.png", "favicon.svg", "apple-touch-icon.png", "site.webmanifest"];
+  for (const file of expected) {
+    expect(hrefs.some((h) => h.endsWith(file)), `${file} should be declared`).toBe(true);
+  }
+
+  // The dev server answers unknown paths with the page itself, so check the type too.
+  for (const href of hrefs) {
+    const response = await request.get(new URL(href, page.url()).toString());
+    expect(response.headers()["content-type"], href).not.toContain("text/html");
+  }
+  const manifest = await (await request.get("/site.webmanifest")).json();
+  expect(manifest.icons.map((i: { purpose: string }) => i.purpose)).toContain("maskable");
+  for (const icon of manifest.icons) {
+    const response = await request.get(`/${icon.src}`);
+    expect(response.headers()["content-type"], icon.src).toContain("image/png");
+  }
+});
